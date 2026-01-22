@@ -89,31 +89,89 @@ export default function DoctorDashboard() {
         appointmentsResponse,
         scheduleResponse,
         availabilityResponse,
-      ] = await Promise.all([
+      ] = await Promise.allSettled([
         apiService.getDoctorDashboardStats(),
         apiService.getDoctorDashboardAppointments(5),
         apiService.getDoctorDashboardSchedule(),
         apiService.getDoctorAvailability(user.id),
       ]);
 
-      if (statsResponse.success) {
-        setStats(statsResponse.data as any);
+      // Handle stats response
+      if (statsResponse.status === "fulfilled" && statsResponse.value.success) {
+        setStats(statsResponse.value.data as any);
+      } else if (statsResponse.status === "rejected") {
+        console.error("Error fetching dashboard stats:", statsResponse.reason);
       }
-      if (appointmentsResponse.success) {
-        setRecentConsultations(appointmentsResponse.data as any);
-      }
-      if (scheduleResponse.success) {
-        setTodaySchedule(scheduleResponse.data);
-      }
+
+      // Handle appointments response
       if (
-        availabilityResponse.success &&
-        Array.isArray(availabilityResponse.data)
+        appointmentsResponse.status === "fulfilled" &&
+        appointmentsResponse.value.success
       ) {
-        setAvailability(availabilityResponse.data as any[]);
+        setRecentConsultations(appointmentsResponse.value.data as any);
+      } else if (appointmentsResponse.status === "rejected") {
+        console.error(
+          "Error fetching dashboard appointments:",
+          appointmentsResponse.reason
+        );
+      }
+
+      // Handle schedule response
+      if (
+        scheduleResponse.status === "fulfilled" &&
+        scheduleResponse.value.success
+      ) {
+        setTodaySchedule(scheduleResponse.value.data);
+      } else if (scheduleResponse.status === "rejected") {
+        console.error(
+          "Error fetching dashboard schedule:",
+          scheduleResponse.reason
+        );
+      }
+
+      // Handle availability response
+      if (
+        availabilityResponse.status === "fulfilled" &&
+        availabilityResponse.value.success &&
+        Array.isArray(availabilityResponse.value.data)
+      ) {
+        setAvailability(availabilityResponse.value.data as any[]);
+      } else if (availabilityResponse.status === "rejected") {
+        console.error(
+          "Error fetching doctor availability:",
+          availabilityResponse.reason
+        );
+      }
+
+      // Check if all requests failed
+      const allFailed = [
+        statsResponse,
+        appointmentsResponse,
+        scheduleResponse,
+        availabilityResponse,
+      ].every((result) => result.status === "rejected");
+
+      if (allFailed) {
+        const firstError = [
+          statsResponse,
+          appointmentsResponse,
+          scheduleResponse,
+          availabilityResponse,
+        ].find((r) => r.status === "rejected")?.reason;
+
+        const errorMessage =
+          firstError instanceof Error
+            ? firstError.message
+            : "დეშბორდის მონაცემების ჩატვირთვა ვერ მოხერხდა";
+        setError(errorMessage);
       }
     } catch (err) {
       console.error("Error fetching dashboard data:", err);
-      setError("დეშბორდის მონაცემების ჩატვირთვა ვერ მოხერხდა");
+      const errorMessage =
+        err instanceof Error
+          ? err.message
+          : "დეშბორდის მონაცემების ჩატვირთვა ვერ მოხერხდა";
+      setError(errorMessage);
     } finally {
       setLoading(false);
     }
@@ -177,35 +235,7 @@ export default function DoctorDashboard() {
             onPress={() => {
               setError(null);
               setLoading(true);
-              const fetchDashboardData = async () => {
-                try {
-                  const [
-                    statsResponse,
-                    appointmentsResponse,
-                    scheduleResponse,
-                  ] = await Promise.all([
-                    apiService.getDoctorDashboardStats(),
-                    apiService.getDoctorDashboardAppointments(5),
-                    apiService.getDoctorDashboardSchedule(),
-                  ]);
-
-                  if (statsResponse.success) {
-                    setStats(statsResponse.data as any);
-                  }
-                  if (appointmentsResponse.success) {
-                    setRecentConsultations(appointmentsResponse.data as any);
-                  }
-                  if (scheduleResponse.success) {
-                    setTodaySchedule(scheduleResponse.data);
-                  }
-                } catch (err) {
-                  console.error("Error fetching dashboard data:", err);
-                  setError("დეშბორდის მონაცემების ჩატვირთვა ვერ მოხერხდა");
-                } finally {
-                  setLoading(false);
-                }
-              };
-              fetchDashboardData();
+              void loadDashboardData();
             }}
             style={{
               backgroundColor: "#06B6D4",
